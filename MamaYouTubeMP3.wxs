@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ============================================================
+  Instalador MSI de YouTube MP3 para Mamá (WiX v4)
+  ============================================================
+  COMPILAR EN WINDOWS con build-msi.bat (ver README.md).
+  En Linux NO se puede: WiX rechaza Directory/@Name con
+  el error WIX0389 y su generador de gabinetes es un
+  ejecutable Win32; lo confirman los mantenedores de WiX
+  (issue wixtoolset/issues 7154). Probado en Linux con WiX
+  7.0.1 y 4.0.6: mismo error WIX0389 en las dos.
+  ============================================================
+  UpgradeCode FIJO: {36DF1B20-1D2D-441B-AF44-D0C143EDEE0D}
+  NO CAMBIARLO NUNCA: es lo que hace que una versión nueva
+  actualice la instalada en vez de instalar en paralelo.
+  Al sacar una versión nueva, cambiar SOLO Version="1.0.1"
+  (y la versión en Config.cs) y recompilar.
+  ============================================================
+  Instalación POR USUARIO (Scope="perUser"): no pide
+  contraseña de administrador. Destino:
+  %LocalAppData%\MamaYouTubeMP3 (la app puede escribir ahí
+  su archivito de última carpeta y su auto-actualizador
+  puede reemplazar archivos sin permisos especiales).
+  Accesos directos: Escritorio + Menú Inicio, "YouTube MP3".
+  ============================================================ -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="YouTube MP3 para Mamá" Manufacturer="Rick" Version="1.0.1"
+           UpgradeCode="{36DF1B20-1D2D-441B-AF44-D0C143EDEE0D}"
+           Language="3082" Codepage="1252" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="Ya hay una versión más nueva de YouTube MP3 instalada." />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Icon Id="AppIcon" SourceFile="app.ico" />
+    <Feature Id="Main" Title="YouTube MP3 para Mamá" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="RuntimesFiles" />
+      <ComponentRef Id="DesktopShortcut" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+    <ui:WixUI Id="WixUI_Minimal" />
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="MamaYouTubeMP3">
+        <Directory Id="RuntimesFolder" Name="runtimes">
+          <Directory Id="RuntimesWin64Folder" Name="win-x64">
+            <Directory Id="RuntimesNativeFolder" Name="native" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="YouTube MP3" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="Comp_MainExe" Guid="*">
+        <File Id="File_MainExe" Source="..\MamaYoutubeMp3.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_YtDlp" Guid="*">
+        <File Id="File_YtDlp" Source="..\yt-dlp.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_Ffmpeg" Guid="*">
+        <File Id="File_Ffmpeg" Source="..\ffmpeg.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_WebView2Loader" Guid="*">
+        <File Id="File_WebView2Loader" Source="..\WebView2Loader.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_D3DCompiler" Guid="*">
+        <File Id="File_D3DCompiler" Source="..\D3DCompiler_47_cor3.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_PenImc" Guid="*">
+        <File Id="File_PenImc" Source="..\PenImc_cor3.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_PresentationNative" Guid="*">
+        <File Id="File_PresentationNative" Source="..\PresentationNative_cor3.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_Vcruntime" Guid="*">
+        <File Id="File_Vcruntime" Source="..\vcruntime140_cor3.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_Wpfgfx" Guid="*">
+        <File Id="File_Wpfgfx" Source="..\wpfgfx_cor3.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_Readme" Guid="*">
+        <File Id="File_Readme" Source="..\README.txt" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="RuntimesFiles" Directory="RuntimesNativeFolder">
+      <Component Id="Comp_RuntimesLoader" Guid="*">
+        <File Id="File_RuntimesLoader" Source="..\runtimes\win-x64\native\WebView2Loader.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="*">
+      <Shortcut Id="Shortcut_Desktop" Name="YouTube MP3" Target="[INSTALLFOLDER]MamaYoutubeMp3.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+      <RegistryValue Root="HKCU" Key="Software\MamaYouTubeMP3" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="StartMenuShortcut" Directory="AppMenuFolder" Guid="*">
+      <Shortcut Id="Shortcut_StartMenu" Name="YouTube MP3" Target="[INSTALLFOLDER]MamaYoutubeMp3.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+      <RegistryValue Root="HKCU" Key="Software\MamaYouTubeMP3" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="AppMenuFolder" On="uninstall" />
+    </Component>
+  </Fragment>
+</Wix>
