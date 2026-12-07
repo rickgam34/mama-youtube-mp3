@@ -13,7 +13,7 @@ public static class Config
     public const string RepoGitHub = "mama-youtube-mp3";
 
     /// <summary>Versión de ESTA copia del programa. Se sube en cada release (1.0.0, 1.1.0, ...).</summary>
-    public const string VersionActual = "1.0.2";
+    public const string VersionActual = "1.0.3";
 
     /// <summary>Nombre del zip de actualización que se publica como asset en cada release de GitHub.</summary>
     public const string NombreAssetActualizacion = "MamaYouTubeMP3-actualizacion.zip";

@@ -289,7 +289,6 @@ public partial class Form1 : Form
         // La píldora se añade DESPUÉS del WebView2 para quedar por delante
         // de él en el orden Z. Al mostrarla se vuelve a llamar a BringToFront.
         Controls.Add(_webView);
-        Controls.Add(_barraInferior);
         Controls.Add(_pildoraRespaldo);
         _pildoraRespaldo.Location = new Point(
             ClientSize.Width - _pildoraRespaldo.Width - 14,
@@ -728,13 +727,19 @@ public partial class Form1 : Form
 
     private void MostrarEstado(string texto)
     {
-        if (InvokeRequired)
+        // Pedido de Rick: nada abajo. Solo avisar con ventana si algo falla.
+        if (texto.StartsWith("No se pudo") || texto.StartsWith("Falta") ||
+            texto.StartsWith("Abre primero") || texto.StartsWith("YouTube no se pudo") ||
+            texto.StartsWith("El botón no apareció"))
         {
-            BeginInvoke((Action)(() => MostrarEstado(texto)));
-            return;
+            if (InvokeRequired)
+            {
+                BeginInvoke((Action)(() => MostrarEstado(texto)));
+                return;
+            }
+            MessageBox.Show(texto, "YouTube con descarga MP3",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        _lblEstado.Text = texto;
-        _barraInferior.Visible = true;
     }
 
     /// <summary>Progreso de 0 a 100. Con -1 la barra queda girando (sin porcentaje).</summary>
