@@ -24,6 +24,7 @@ public partial class Form1 : Form
     private readonly WebView2 _webView = new();
     private readonly Label _lblEstado = new();
     private readonly ProgressBar _barra = new();
+    private readonly Panel _barraInferior = new();
 
     // Píldora de respaldo (solo aparece si el botón inyectado no se pudo poner).
     private readonly Panel _pildoraRespaldo = new();
@@ -35,39 +36,39 @@ public partial class Form1 : Form
     private bool _botonOk;
     private int _segundosSinBoton;
     private bool _pildoraCerradaPorUsuario;
+    private string _claveVideoActual = "";
     private string _ytDlp = "";
     private string _ffmpeg = "";
     private string _configCarpeta = "";
 
-    // JavaScript que pone el botón "Descargar MP3" junto a Me gusta / Compartir.
-    // Se registra UNA SOLA VEZ con AddScriptToExecuteOnDocumentCreatedAsync:
-    // el navegador lo ejecuta en cada documento nuevo, y dentro de la página
-    // los eventos de YouTube (yt-navigate-finish, yt-page-data-updated),
-    // el MutationObserver y el intervalo lo vuelven a poner cada vez que
-    // YouTube re-renderiza la fila de acciones o cambia de video (SPA).
+    // JavaScript que pone el botón verde "Descargar MP3" junto a Me gusta / Compartir.
+    // Se registra UNA SOLA VEZ con AddScriptToExecuteOnDocumentCreatedAsync y además
+    // se expone window.__mamaInyectar para invocarlo desde NavigationCompleted en C#.
     //
-    // Lecciones de la v1.0.0 (diagnóstico de Gemini, verificado en el código):
-    // - Antes el script se re-ejecutaba en cada SourceChanged pero empezaba
-    //   con "if (window.__mamaInstalado) return", así que en navegación SPA
-    //   abortaba sin volver a avisar y el temporizador mostraba el respaldo
-    //   aunque el botón existiera. Ahora el script vive en la página y los
-    //   eventos de YouTube lo re-disparan; C# solo reinicia la vigilancia.
-    // - Antes se aceptaba el primer '#top-level-buttons-computed' aunque
-    //   fuera una copia oculta. Ahora solo valen contenedores VISIBLES
-    //   (offsetParent no nulo y ancho mayor que 0) dentro de
-    //   ytd-watch-metadata, y el botón se inserta DESPUÉS del bloque de
-    //   Me gusta, no al final de la fila.
+    // Correcciones v1.0.2:
+    // - Sin innerHTML (Trusted Types de YouTube lo bloquea): DOM y SVG creados
+    //   únicamente con document.createElement, document.createElementNS y textContent.
+    // - esVisible sin offsetParent: valida isConnected, getComputedStyle (display y
+    //   visibility) y getBoundingClientRect (ancho y alto > 0).
+    // - Botón verde distinguible (#00a83c), texto e icono blancos, redondeado y altura
+    //   nativa (36 px), sin clases tonales de YouTube que pisen el color.
+    // - inyectar() envuelto en try/catch que avisa 'mama-boton-missing' si falla.
     private const string ScriptBoton = """
         (function () {
-          if (window.__mamaInstalado) return;
+          if (window.__mamaInstalado) {
+            if (typeof window.__mamaInyectar === 'function') window.__mamaInyectar();
+            return;
+          }
           window.__mamaInstalado = true;
           var __mamaFaltaAvisada = false;
+          var __mamaUltimaUrl = '';
 
           function esVideo() { return location.pathname.indexOf('/watch') === 0; }
 
           function esVisible(el) {
-            if (!el) return false;
-            if (el.offsetParent === null) return false;
+            if (!el || !el.isConnected) return false;
+            var st = window.getComputedStyle(el);
+            if (!st || st.display === 'none' || st.visibility === 'hidden' || st.visibility === 'collapse') return false;
             var r = el.getBoundingClientRect();
             return r.width > 0 && r.height > 0;
           }
@@ -96,9 +97,29 @@ public partial class Form1 : Form
             b.id = 'mama-descargar-mp3';
             b.type = 'button';
             b.setAttribute('aria-label', 'Descargar MP3');
-            b.className = 'yt-spec-button-shape-next yt-spec-button-shape-next--tonal yt-spec-button-shape-next--mono yt-spec-button-shape-next--size-m yt-spec-button-shape-next--icon-leading';
-            b.style.cssText = 'display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;margin-left:8px;border:0;border-radius:18px;background:var(--yt-spec-badge-chip-background, rgba(0,0,0,0.05));color:var(--yt-spec-text-primary, #0f0f0f);font-family:Roboto, Arial, sans-serif;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;';
-            b.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Descargar MP3</span>';
+            b.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;margin-left:8px;flex-shrink:0;border:0;border-radius:18px;background:#00a83c !important;color:#ffffff !important;font-family:Roboto,Arial,sans-serif;font-size:14px;font-weight:600;line-height:36px;cursor:pointer;white-space:nowrap;';
+            var ns = 'http://www.w3.org/2000/svg';
+            var svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('width', '20');
+            svg.setAttribute('height', '20');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', '#ffffff');
+            svg.setAttribute('stroke-width', '2.2');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+            svg.style.flexShrink = '0';
+            var p1 = document.createElementNS(ns, 'path');
+            p1.setAttribute('d', 'M12 3v11m0 0l-4-4m4 4l4-4');
+            var p2 = document.createElementNS(ns, 'path');
+            p2.setAttribute('d', 'M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2');
+            svg.appendChild(p1);
+            svg.appendChild(p2);
+            var txt = document.createElement('span');
+            txt.textContent = 'Descargar MP3';
+            txt.style.color = '#ffffff';
+            b.appendChild(svg);
+            b.appendChild(txt);
             b.addEventListener('click', function (e) {
               e.preventDefault(); e.stopPropagation();
               try { window.chrome.webview.postMessage('mama-descargar:' + location.href); } catch (err) {}
@@ -111,32 +132,49 @@ public partial class Form1 : Form
             try { window.chrome.webview.postMessage('mama-boton-ok'); } catch (err) {}
           }
 
-          function avisarFalta() {
-            if (__mamaFaltaAvisada) return;
+          function avisarFalta(forzar) {
+            if (!forzar && __mamaFaltaAvisada) return;
             __mamaFaltaAvisada = true;
             try { window.chrome.webview.postMessage('mama-boton-missing'); } catch (err) {}
           }
 
           function inyectar() {
-            if (!esVideo()) return false;
-            var viejo = document.getElementById('mama-descargar-mp3');
-            if (viejo) {
-              if (esVisible(viejo)) { avisarOk(); return true; }
-              viejo.remove();
+            try {
+              if (location.href !== __mamaUltimaUrl) {
+                __mamaUltimaUrl = location.href;
+                __mamaFaltaAvisada = false;
+              }
+              if (!esVideo()) return false;
+              var existentes = document.querySelectorAll('#mama-descargar-mp3');
+              if (existentes.length > 0) {
+                var primero = existentes[0];
+                for (var d = 1; d < existentes.length; d++) {
+                  existentes[d].remove();
+                }
+                if (esVisible(primero)) { avisarOk(); return true; }
+                primero.remove();
+              }
+              var cont = buscarContenedor();
+              if (!cont) { avisarFalta(false); return false; }
+              var boton = crearBoton();
+              var like = cont.querySelector('segmented-like-dislike-button-view-model');
+              if (esVisible(like)) {
+                var despues = like;
+                while (despues.parentElement && despues.parentElement !== cont) despues = despues.parentElement;
+                if (despues.parentElement === cont) {
+                  cont.insertBefore(boton, despues.nextSibling);
+                } else {
+                  cont.appendChild(boton);
+                }
+              } else {
+                cont.appendChild(boton);
+              }
+              avisarOk();
+              return true;
+            } catch (err) {
+              avisarFalta(true);
+              return false;
             }
-            var cont = buscarContenedor();
-            if (!cont) { avisarFalta(); return false; }
-            var boton = crearBoton();
-            var like = cont.querySelector('segmented-like-dislike-button-view-model');
-            if (esVisible(like)) {
-              var despues = like;
-              while (despues.parentElement !== cont) despues = despues.parentElement;
-              cont.insertBefore(boton, despues.nextSibling);
-            } else {
-              cont.appendChild(boton);
-            }
-            avisarOk();
-            return true;
           }
 
           var __mamaTemporizador = null;
@@ -151,6 +189,7 @@ public partial class Form1 : Form
           window.addEventListener('yt-page-data-updated', inyectarConDebounce);
           new MutationObserver(function () { inyectarConDebounce(); }).observe(document.documentElement, { childList: true, subtree: true });
           setInterval(inyectar, 1500);
+          window.__mamaInyectar = inyectar;
           inyectar();
         })();
         """;
@@ -237,24 +276,24 @@ public partial class Form1 : Form
             Value = 0,
         };
 
-        var barraInferior = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 100,
-            BackColor = Color.FromArgb(245, 245, 245),
-            Padding = new Padding(12, 8, 12, 8),
-        };
-        barraInferior.Controls.Add(_lblEstado);
-        barraInferior.Controls.Add(_barra);
+        // Franja inferior OCULTA por defecto (pedido de Rick): solo aparece
+        // mientras se descarga, para mostrar el progreso, y al terminar.
+        _barraInferior.Dock = DockStyle.Bottom;
+        _barraInferior.Height = 100;
+        _barraInferior.BackColor = Color.FromArgb(245, 245, 245);
+        _barraInferior.Padding = new Padding(12, 8, 12, 8);
+        _barraInferior.Visible = false;
+        _barraInferior.Controls.Add(_lblEstado);
+        _barraInferior.Controls.Add(_barra);
 
         // La píldora se añade DESPUÉS del WebView2 para quedar por delante
         // de él en el orden Z. Al mostrarla se vuelve a llamar a BringToFront.
         Controls.Add(_webView);
-        Controls.Add(barraInferior);
+        Controls.Add(_barraInferior);
         Controls.Add(_pildoraRespaldo);
         _pildoraRespaldo.Location = new Point(
             ClientSize.Width - _pildoraRespaldo.Width - 14,
-            ClientSize.Height - barraInferior.Height - 14 - _pildoraRespaldo.Height);
+            ClientSize.Height - 14 - _pildoraRespaldo.Height);
 
         // Temporizador que vigila si el botón inyectado apareció.
         _temporizadorRespaldo.Interval = 1000;
@@ -292,11 +331,24 @@ public partial class Form1 : Form
             // cada documento nuevo, y dentro de la página los eventos de
             // YouTube lo vuelven a disparar al cambiar de video.
             await web.AddScriptToExecuteOnDocumentCreatedAsync(ScriptBoton);
-            // Al navegar, C# solo reinicia la vigilancia (no re-ejecuta nada).
+            // Al navegar, C# reinicia la vigilancia (sin resetear si sigue siendo el mismo video)
+            // y en NavigationCompleted invoca window.__mamaInyectar como refuerzo.
             web.SourceChanged += (_, _) => ReiniciarVigilanciaBoton();
-            web.NavigationCompleted += (_, _) => ReiniciarVigilanciaBoton();
+            web.NavigationCompleted += async (_, e) =>
+            {
+                ReiniciarVigilanciaBoton();
+                if (!e.IsSuccess)
+                    return;
+                try
+                {
+                    await web.ExecuteScriptAsync("if (window.__mamaInyectar) { window.__mamaInyectar(); }");
+                }
+                catch (Exception)
+                {
+                }
+            };
             web.Navigate("https://www.youtube.com");
-            MostrarEstado("Busca tu canción y aprieta el botón «Descargar MP3» junto a Me gusta.");
+            _barraInferior.Visible = false;
         }
         catch (Exception)
         {
@@ -304,12 +356,60 @@ public partial class Form1 : Form
         }
     }
 
+    private static string ObtenerClaveVideo(string url)
+    {
+        if (!EsPaginaDeVideo(url))
+            return "";
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            if (uri.Host.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
+            {
+                var seg = uri.AbsolutePath.Trim('/').Split('/')[0];
+                if (!string.IsNullOrEmpty(seg))
+                    return "v:" + seg;
+            }
+            if (uri.AbsolutePath.StartsWith("/watch", StringComparison.OrdinalIgnoreCase))
+            {
+                var query = uri.Query.TrimStart('?');
+                foreach (var parte in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var kv = parte.Split('=', 2);
+                    if (kv.Length == 2 && string.Equals(kv[0], "v", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var val = Uri.UnescapeDataString(kv[1]);
+                        if (!string.IsNullOrEmpty(val))
+                            return "v:" + val;
+                    }
+                }
+            }
+        }
+        return url.Split('#')[0];
+    }
+
     /// <summary>
-    /// Al cambiar de página: olvidar el botón anterior, esconder la píldora
-    /// y dar 10 segundos al botón inyectado para aparecer en el video nuevo.
+    /// Al cambiar de página: si sigue siendo el mismo video no reinicia el
+    /// contador ni oculta la píldora; si es un video nuevo, reinicia y da 6 s.
     /// </summary>
     private void ReiniciarVigilanciaBoton()
     {
+        var clave = ObtenerClaveVideo(_webView.Source?.ToString() ?? "");
+        if (string.IsNullOrEmpty(clave))
+        {
+            _claveVideoActual = "";
+            _botonOk = false;
+            _segundosSinBoton = 0;
+            _pildoraCerradaPorUsuario = false;
+            _pildoraRespaldo.Visible = false;
+            _temporizadorRespaldo.Stop();
+            return;
+        }
+        if (string.Equals(clave, _claveVideoActual, StringComparison.Ordinal))
+        {
+            if (!_botonOk && !_pildoraCerradaPorUsuario && !_temporizadorRespaldo.Enabled)
+                _temporizadorRespaldo.Start();
+            return;
+        }
+        _claveVideoActual = clave;
         _botonOk = false;
         _segundosSinBoton = 0;
         _pildoraCerradaPorUsuario = false;
@@ -317,28 +417,45 @@ public partial class Form1 : Form
         _temporizadorRespaldo.Start();
     }
 
-    /// <summary>Cada segundo: si estamos en un video y el botón no apareció en 10 s, muestra la píldora.</summary>
+    /// <summary>Cada segundo: si estamos en un video y el botón no apareció en 6 s, muestra la píldora y la mantiene al frente.</summary>
     private void RevisarBoton()
     {
-        var url = _webView.Source?.ToString() ?? "";
-        if (!EsPaginaDeVideo(url))
+        var clave = ObtenerClaveVideo(_webView.Source?.ToString() ?? "");
+        if (string.IsNullOrEmpty(clave))
+        {
+            _claveVideoActual = "";
+            _botonOk = false;
+            _segundosSinBoton = 0;
+            _pildoraCerradaPorUsuario = false;
+            _temporizadorRespaldo.Stop();
+            _pildoraRespaldo.Visible = false;
+            return;
+        }
+        if (!string.Equals(clave, _claveVideoActual, StringComparison.Ordinal))
+        {
+            _claveVideoActual = clave;
+            _botonOk = false;
+            _segundosSinBoton = 0;
+            _pildoraCerradaPorUsuario = false;
+            _pildoraRespaldo.Visible = false;
+        }
+        if (_botonOk || _pildoraCerradaPorUsuario)
         {
             _temporizadorRespaldo.Stop();
             _pildoraRespaldo.Visible = false;
             return;
         }
-        if (_botonOk)
+        if (_pildoraRespaldo.Visible)
         {
-            _temporizadorRespaldo.Stop();
-            _pildoraRespaldo.Visible = false;
+            _pildoraRespaldo.BringToFront();
             return;
         }
         _segundosSinBoton++;
-        if (_segundosSinBoton < 10)
+        if (_segundosSinBoton < 6)
             return;
-        _temporizadorRespaldo.Stop();
         MostrarPildora();
-        MostrarEstado("El botón no apareció dentro de YouTube. Usa el botón verde flotante para descargar.");
+        if (!_ocupado)
+            MostrarEstado("El botón no apareció dentro de YouTube. Usa el botón verde flotante para descargar.");
     }
 
     private void MostrarPildora()
@@ -347,8 +464,8 @@ public partial class Form1 : Form
             return;
         // El WebView2 es una ventana nativa: la píldora solo queda por
         // delante si se trae al frente al mostrarla.
-        _pildoraRespaldo.BringToFront();
         _pildoraRespaldo.Visible = true;
+        _pildoraRespaldo.BringToFront();
     }
 
     private void AlRecibirMensaje(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -358,13 +475,16 @@ public partial class Form1 : Form
         {
             _botonOk = true;
             _pildoraRespaldo.Visible = false;
+            _temporizadorRespaldo.Stop();
             return;
         }
         if (mensaje == "mama-boton-missing")
         {
             // El script no encontró dónde poner el botón (todavía): el
-            // temporizador sigue contando y mostrará la píldora a los 10 s.
+            // temporizador sigue contando y mostrará la píldora a los 6 s.
             _botonOk = false;
+            if (!_pildoraCerradaPorUsuario && EsPaginaDeVideo(_webView.Source?.ToString() ?? "") && !_temporizadorRespaldo.Enabled)
+                _temporizadorRespaldo.Start();
             return;
         }
         if (mensaje.StartsWith("mama-descargar:", StringComparison.Ordinal))
@@ -610,10 +730,11 @@ public partial class Form1 : Form
     {
         if (InvokeRequired)
         {
-            BeginInvoke((Action)(() => _lblEstado.Text = texto));
+            BeginInvoke((Action)(() => MostrarEstado(texto)));
             return;
         }
         _lblEstado.Text = texto;
+        _barraInferior.Visible = true;
     }
 
     /// <summary>Progreso de 0 a 100. Con -1 la barra queda girando (sin porcentaje).</summary>

@@ -8,10 +8,48 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>app.ico</ApplicationIcon>
+
+    <!-- Reducción de tamaño manteniendo self-contained + un solo exe -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
+
+  <Target Name="RemoveUnusedWpfFromWinForms" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ExcludeUnusedWpfBeforeLink" BeforeTargets="_ComputeAssembliesToPostprocessOnPublish">
+    <ItemGroup>
+      <_WpfToRemove Include="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(Filename)').StartsWith('PresentationFramework'))
+                Or '%(Filename)' == 'PresentationCore'
+                Or '%(Filename)' == 'PresentationUI'
+                Or '%(Filename)' == 'ReachFramework'
+                Or '%(Filename)' == 'DirectWriteForwarder'
+                Or '%(Filename)' == 'System.Printing'
+                Or '%(Filename)' == 'System.Xaml'
+                Or '%(Filename)' == 'System.Windows.Controls.Ribbon'
+                Or '%(Filename)' == 'System.Windows.Input.Manipulations'
+                Or '%(Filename)' == 'System.Windows.Presentation'
+                Or '%(Filename)' == 'WindowsBase'
+                Or '%(Filename)' == 'WindowsFormsIntegration'
+                Or '%(Filename)' == 'Microsoft.Web.WebView2.Wpf'
+                Or '%(Filename)' == 'Microsoft.VisualBasic.Forms'
+                Or '%(Extension)' == '.xml'" />
+      <ResolvedFileToPublish Remove="@(_WpfToRemove)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

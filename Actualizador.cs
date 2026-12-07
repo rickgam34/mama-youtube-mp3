@@ -29,7 +29,7 @@ public static class Actualizador
                 ventana.BeginInvoke((Action)(() =>
                 {
                     if (PreguntarActualizar(ventana, versionNueva))
-                        _ = InstalarActualizacionAsync(urlDescarga, mostrarEstado);
+                        _ = InstalarActualizacionAsync(urlDescarga, versionNueva, mostrarEstado);
                 }));
             }
             catch (Exception)
@@ -56,9 +56,8 @@ public static class Actualizador
         var versionNueva = tag.TrimStart('v', 'V');
         if (!Version.TryParse(versionNueva, out var nueva))
             return (false, null, "");
-        if (!Version.TryParse(Config.VersionActual, out var actual))
-            return (false, null, "");
-        if (nueva <= actual)
+        var actual = ObtenerVersionInstalada();
+        if (actual is null || nueva <= actual)
             return (false, null, "");
 
         string? descarga = null;
@@ -127,7 +126,45 @@ public static class Actualizador
         return dialogo.ShowDialog(ventana) == DialogResult.Yes;
     }
 
-    private static async Task InstalarActualizacionAsync(string urlDescarga, Action<string> mostrarEstado)
+    private static Version? ObtenerVersionInstalada()
+    {
+        if (!Version.TryParse(Config.VersionActual, out var actual))
+            return null;
+        try
+        {
+            var ruta = Path.Combine(AppContext.BaseDirectory, Config.ArchivoVersionInstalada);
+            if (File.Exists(ruta))
+            {
+                var texto = File.ReadAllText(ruta).Trim();
+                if (Version.TryParse(texto, out var instalada) && instalada > actual)
+                    return instalada;
+            }
+        }
+        catch (Exception)
+        {
+            // Si no se puede leer el archivo auxiliar, se usa Config.VersionActual.
+        }
+        return actual;
+    }
+
+    private static async Task DescomprimirEntradasBrotliAsync(string carpeta)
+    {
+        foreach (var archivoBr in Directory.EnumerateFiles(carpeta, "*.br", SearchOption.AllDirectories))
+        {
+            var destino = archivoBr[..^3];
+            if (string.IsNullOrEmpty(destino))
+                continue;
+            await using (var entrada = File.OpenRead(archivoBr))
+            await using (var brotli = new BrotliStream(entrada, CompressionMode.Decompress))
+            await using (var salida = File.Create(destino))
+            {
+                await brotli.CopyToAsync(salida);
+            }
+            File.Delete(archivoBr);
+        }
+    }
+
+    private static async Task InstalarActualizacionAsync(string urlDescarga, string versionNueva, Action<string> mostrarEstado)
     {
         try
         {
@@ -142,11 +179,16 @@ public static class Actualizador
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
             {
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("MamaYoutubeMp3/" + Config.VersionActual);
-                var bytes = await http.GetByteArrayAsync(urlDescarga);
-                await File.WriteAllBytesAsync(rutaZip, bytes);
+                using var resp = await http.GetAsync(urlDescarga, HttpCompletionOption.ResponseHeadersRead);
+                resp.EnsureSuccessStatusCode();
+                await using var origen = await resp.Content.ReadAsStreamAsync();
+                await using var destino = new FileStream(rutaZip, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await origen.CopyToAsync(destino);
             }
 
             ZipFile.ExtractToDirectory(rutaZip, carpetaTemp);
+            await DescomprimirEntradasBrotliAsync(carpetaTemp);
+            await File.WriteAllTextAsync(Path.Combine(carpetaTemp, Config.ArchivoVersionInstalada), versionNueva);
 
             var carpetaApp = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var rutaExe = Path.Combine(carpetaApp, Config.NombreExe);
